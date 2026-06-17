@@ -197,6 +197,37 @@ output = mean + z · stddev
 - `[clip~ 0.000001 1]` on u1 prevents `log(0)`.
 - A single `[expr~]` with two expressions computes both cos and sin components at audio rate.
 
+## How `[random]` and seed work internally
+
+Pd's `[random N]` uses a **Linear Congruential Generator (LCG)**, one of the simplest pseudo-random number generator (PRNG) algorithms. Internally, it maintains a state integer that evolves on each bang:
+
+```
+state(n+1) = (a * state(n) + c) mod m
+```
+
+where `a`, `c`, `m` are fixed constants in Pd's source code (`x_misc.c`, function `random_bang()`). The state is an `unsigned int` and the modulus is implicit in the 32-bit overflow. The output is the state mapped to the range `[0, N-1]`.
+
+### What the seed does
+
+The seed is simply the **initial value of the state**. When you send `[seed 42(` to `[random]`:
+
+- The internal state is set to 42 (or a value derived from 42)
+- From that point on, every bang produces a **fully deterministic sequence** — always the same numbers, in the same order
+
+### Key properties
+
+| Property | Description |
+|----------|-------------|
+| **Same seed → same sequence** | `seed 42` followed by 5 bangs will always produce the same 5 numbers, on any computer, any Pd version |
+| **Different seed → different sequence** | Even `seed 42` and `seed 43` produce completely unrelated sequences |
+| **No explicit seed → non-deterministic** | Without a `seed` message, Pd initializes the state from system-dependent values (time, memory address), so every patch open yields a different sequence |
+| **Seed doesn't affect distribution** | It only changes *which* sequence is generated, not its statistical properties. All sequences are equally "pseudo-random" |
+| **Seed acts forward only** | It resets the state from that point on. Values already generated are not affected |
+
+### Why gauss-bm uses seed offset
+
+In `[gauss-bm]`, the two internal `[random]` objects receive seeds **N** and **N+1** respectively. If both started from the same seed, they would generate identical values, making u1 = u2 at every step — the Box-Muller transform requires **independent** uniform variables, so the +1 offset decorrelates the two sequences.
+
 ## Files
 
 | File | Description |
